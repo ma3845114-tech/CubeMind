@@ -3,27 +3,39 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CubeMind - حلّال مكعب روبيك</title>
+  <title>CubeMind 3D - حلّال مكعب روبيك ثلاثي الأبعاد</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div class="app">
     <header class="header">
-      <h1>CubeMind — حلّال مكعب روبيك</h1>
-      <p>لوّن مكعبك كما هو أمامك، وسنحسب لك خطوات الحل ونعرضها حركة بحركة.</p>
+      <h1>CubeMind 3D — حلّال مكعب روبيك</h1>
+      <p>اسحب المكعب لتدويره في 3D، ولوّنه كما هو أمامك (الأصفر فوق والأبيض تحت)، ثم احسب الحل.</p>
     </header>
 
     <main class="main-grid">
-      <!-- قسم تلوين المكعب -->
+      <!-- القسم الثلاثي الأبعاد والتلوين -->
       <section class="card">
-        <h2>1. لوّن المكعب</h2>
+        <h2>1. المكعب ثلاثي الأبعاد (3D)</h2>
         <p class="hint">
-          امسك المكعب بحيث <strong>الأبيض (U) فوق</strong> و<strong>الأخضر (F) أمامك</strong>. مراكز الأوجه ثابتة.
+          امسك مكعبك بحيث <strong>الأصفر (U) فوق</strong> و<strong>الأخضر (F) أمامك</strong> و<strong>الأبيض (D) تحت</strong>.
         </p>
 
+        <!-- لوحة اختيار الألوان -->
         <div class="palette" id="palette"></div>
 
-        <div class="cube-net" id="cube-net"></div>
+        <!-- مسرح الـ 3D -->
+        <div class="scene-wrapper">
+          <div class="scene" id="scene">
+            <div class="cube-3d" id="cube-3d"></div>
+          </div>
+          <div class="view-buttons">
+            <button class="chip-btn" data-rot="-28,-38">الزاوية الافتراضية</button>
+            <button class="chip-btn" data-rot="-75,0">أعلى (أصفر)</button>
+            <button class="chip-btn" data-rot="75,0">أسفل (أبيض)</button>
+            <button class="chip-btn" data-rot="-15,145">خلف (أزرق)</button>
+          </div>
+        </div>
 
         <div class="actions">
           <button class="btn secondary" id="btn-reset">إعادة ضبط (محلول)</button>
@@ -53,10 +65,10 @@
         <div class="moves-list" id="moves-list"></div>
 
         <details class="legend">
-          <summary>دليل رموز الحركات</summary>
+          <summary>دليل رموز الحركات (الأصفر فوق والأبيض تحت)</summary>
           <ul>
-            <li><strong>U / U' / U2:</strong> الوجه العلوي (أبيض) — مع عقارب الساعة / عكسها / مرتين</li>
-            <li><strong>D / D' / D2:</strong> الوجه السفلي (أصفر)</li>
+            <li><strong>U / U' / U2:</strong> الوجه العلوي (أصفر) — مع عقارب الساعة / عكسها / مرتين</li>
+            <li><strong>D / D' / D2:</strong> الوجه السفلي (أبيض)</li>
             <li><strong>F / F' / F2:</strong> الوجه الأمامي (أخضر)</li>
             <li><strong>B / B' / B2:</strong> الوجه الخلفي (أزرق)</li>
             <li><strong>R / R' / R2:</strong> الوجه الأيمن (أحمر)</li>
