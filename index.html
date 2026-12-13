@@ -3,44 +3,48 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CubeMind 3D - حلّال مكعب روبيك ثلاثي الأبعاد</title>
+  <title>CubeMind 3D - حلّال مكعب روبيك التفاعلي</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div class="app">
     <header class="header">
       <h1>CubeMind 3D — حلّال مكعب روبيك</h1>
-      <p>اسحب المكعب لتدويره في 3D، ولوّنه كما هو أمامك (الأصفر فوق والأبيض تحت)، ثم احسب الحل.</p>
+      <p>اختر لوناً من الأسفل واضغط على مربعات المكعب لتلوينها، واسحب الخلفية لتدوير المكعب 360°.</p>
     </header>
 
     <main class="main-grid">
-      <!-- القسم الثلاثي الأبعاد والتلوين -->
+      <!-- قسم المكعب 3D -->
       <section class="card">
         <h2>1. المكعب ثلاثي الأبعاد (3D)</h2>
         <p class="hint">
-          امسك مكعبك بحيث <strong>الأصفر (U) فوق</strong> و<strong>الأخضر (F) أمامك</strong> و<strong>الأبيض (D) تحت</strong>.
+          الوضعية القياسية: <strong>الأصفر (U) فوق</strong>، <strong>الأخضر (F) أمامك</strong>، <strong>الأبيض (D) تحت</strong>.
         </p>
 
         <!-- لوحة اختيار الألوان -->
         <div class="palette" id="palette"></div>
 
-        <!-- مسرح الـ 3D -->
-        <div class="scene-wrapper">
+        <!-- مسرح المكعب 3D -->
+        <div class="scene-wrapper" id="scene-wrapper">
           <div class="scene" id="scene">
-            <div class="cube-3d" id="cube-3d"></div>
+            <div class="cube-3d" id="cube-3d">
+              <div class="cube-static" id="cube-static"></div>
+              <div class="cube-pivot" id="cube-pivot"></div>
+            </div>
           </div>
+
           <div class="view-buttons">
-            <button class="chip-btn" data-rot="-28,-38">الزاوية الافتراضية</button>
-            <button class="chip-btn" data-rot="-75,0">أعلى (أصفر)</button>
-            <button class="chip-btn" data-rot="75,0">أسفل (أبيض)</button>
-            <button class="chip-btn" data-rot="-15,145">خلف (أزرق)</button>
+            <button type="button" class="chip-btn" data-rot="-28,-38">الزاوية الافتراضية</button>
+            <button type="button" class="chip-btn" data-rot="-75,0">أعلى (أصفر)</button>
+            <button type="button" class="chip-btn" data-rot="75,0">أسفل (أبيض)</button>
+            <button type="button" class="chip-btn" data-rot="-15,145">خلف (أزرق)</button>
           </div>
         </div>
 
         <div class="actions">
-          <button class="btn secondary" id="btn-reset">إعادة ضبط (محلول)</button>
-          <button class="btn secondary" id="btn-scramble">خلط عشوائي</button>
-          <button class="btn primary" id="btn-solve">احسب الحل</button>
+          <button type="button" class="btn secondary" id="btn-reset">إعادة ضبط (محلول)</button>
+          <button type="button" class="btn secondary" id="btn-scramble">خلط عشوائي</button>
+          <button type="button" class="btn primary" id="btn-solve">احسب الحل</button>
         </div>
 
         <div class="status" id="status"></div>
@@ -48,7 +52,7 @@
 
       <!-- قسم خطوات الحل -->
       <section class="card">
-        <h2>2. خطوات الحل</h2>
+        <h2>2. خطوات الحل المتحركة</h2>
 
         <div class="step-display">
           <div class="step-counter" id="step-counter">الخطوة 0 / 0</div>
@@ -57,15 +61,15 @@
         </div>
 
         <div class="player-controls">
-          <button class="btn secondary" id="btn-prev" disabled>السابق</button>
-          <button class="btn primary" id="btn-play" disabled>تشغيل تلقائي</button>
-          <button class="btn secondary" id="btn-next" disabled>التالي</button>
+          <button type="button" class="btn secondary" id="btn-prev" disabled>السابق</button>
+          <button type="button" class="btn primary" id="btn-play" disabled>تشغيل تلقائي</button>
+          <button type="button" class="btn secondary" id="btn-next" disabled>التالي</button>
         </div>
 
         <div class="moves-list" id="moves-list"></div>
 
         <details class="legend">
-          <summary>دليل رموز الحركات (الأصفر فوق والأبيض تحت)</summary>
+          <summary>دليل رموز الحركات</summary>
           <ul>
             <li><strong>U / U' / U2:</strong> الوجه العلوي (أصفر) — مع عقارب الساعة / عكسها / مرتين</li>
             <li><strong>D / D' / D2:</strong> الوجه السفلي (أبيض)</li>
