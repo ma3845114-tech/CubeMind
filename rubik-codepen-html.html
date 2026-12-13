@@ -1,0 +1,54 @@
+<main>
+    <h1>حلّال مكعب الروبيك</h1>
+    <p class="sub">لوّن مكعبك زي ما هو بالظبط، وهيطلعلك خطوات الحل خطوة خطوة.</p>
+
+    <section class="card">
+      <h2>١. لوّن المكعب</h2>
+      <ol class="how">
+        <li>امسك المكعب بحيث <b>الوجه الأبيض فوق</b> و<b>الوجه الأخضر قدامك</b> (من مراكز الأوجه).</li>
+        <li>اختار لون من تحت، وبعدين دوس (أو اسحب) على المربعات في الشكل المفرود.</li>
+        <li>الحروف في المنتصف هي أسماء الأوجه: <b>U</b> فوق، <b>F</b> قدام، <b>R</b> يمين، <b>L</b> شمال، <b>B</b> ورا، <b>D</b> تحت. ومراكز الأوجه ثابتة.</li>
+      </ol>
+
+      <div id="palette" class="palette"></div>
+
+      <div class="net-wrap" dir="ltr">
+        <div id="net" class="net"></div>
+      </div>
+
+      <div class="actions">
+        <button id="solveBtn" class="primary">حل المكعب</button>
+        <button id="randBtn">خلط عشوائي (للتجربة)</button>
+        <button id="resetBtn">مسح الألوان</button>
+      </div>
+      <p id="msg" role="status"></p>
+    </section>
+
+    <section class="card hidden" id="resultCard">
+      <h2>٢. خطوات الحل</h2>
+      <div class="net-wrap" dir="ltr">
+        <div id="resNet" class="net small"></div>
+      </div>
+
+      <div class="now" dir="ltr">
+        <span id="curMove">ابدأ</span>
+        <small id="stepInfo">0 / 0</small>
+      </div>
+
+      <div class="actions center" dir="ltr">
+        <button id="restartBtn" title="من الأول">⏮</button>
+        <button id="prevBtn">◀ السابق</button>
+        <button id="playBtn" class="primary">▶ تشغيل</button>
+        <button id="nextBtn">التالي ▶</button>
+      </div>
+
+      <div id="moves" class="moves" dir="ltr"></div>
+
+      <details class="notation">
+        <summary>إزاي أقرأ الحركات؟</summary>
+        <p>كل حرف هو وجه بتلفّه ربع لفّة في اتجاه عقارب الساعة وانت بتبص عليه:
+          <b>U</b> فوق، <b>D</b> تحت، <b>R</b> يمين، <b>L</b> شمال، <b>F</b> قدام، <b>B</b> ورا.<br>
+          علامة <b>'</b> (زي R') يعني لفّة عكس عقارب الساعة. و<b>2</b> (زي R2) يعني لفّتين.</p>
+      </details>
+    </section>
+  </main>
