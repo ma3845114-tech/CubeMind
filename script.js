@@ -1,27 +1,19 @@
-// تعريف الألوان والأوجه القياسية
 const COLORS = {
-  U: { name: "أبيض", hex: "#ffffff" },
+  U: { name: "أصفر", hex: "#eab308" },
   R: { name: "أحمر", hex: "#ef4444" },
   F: { name: "أخضر", hex: "#22c55e" },
-  D: { name: "أصفر", hex: "#eab308" },
+  D: { name: "أبيض", hex: "#ffffff" },
   L: { name: "برتقالي", hex: "#f97316" },
   B: { name: "أزرق", hex: "#3b82f6" }
 };
 
-// ترتيب عرض الشبكة (4 أعمدة × 3 صفوف)
-const NET_LAYOUT = [
-  null, "U", null, null,
-  "L",  "F", "R",  "B",
-  null, "D", null, null
-];
-
 const MOVE_NAMES_AR = {
-  U: "أدِر الوجه العلوي (الأبيض) مع عقارب الساعة",
-  "U'": "أدِر الوجه العلوي (الأبيض) عكس عقارب الساعة",
-  U2: "أدِر الوجه العلوي (الأبيض) نصف لفة (180°)",
-  D: "أدِر الوجه السفلي (الأصفر) مع عقارب الساعة",
-  "D'": "أدِر الوجه السفلي (الأصفر) عكس عقارب الساعة",
-  D2: "أدِر الوجه السفلي (الأصفر) نصف لفة (180°)",
+  U: "أدِر الوجه العلوي (الأصفر) مع عقارب الساعة",
+  "U'": "أدِر الوجه العلوي (الأصفر) عكس عقارب الساعة",
+  U2: "أدِر الوجه العلوي (الأصفر) نصف لفة (180°)",
+  D: "أدِر الوجه السفلي (الأبيض) مع عقارب الساعة",
+  "D'": "أدِر الوجه السفلي (الأبيض) عكس عقارب الساعة",
+  D2: "أدِر الوجه السفلي (الأبيض) نصف لفة (180°)",
   F: "أدِر الوجه الأمامي (الأخضر) مع عقارب الساعة",
   "F'": "أدِر الوجه الأمامي (الأخضر) عكس عقارب الساعة",
   F2: "أدِر الوجه الأمامي (الأخضر) نصف لفة (180°)",
@@ -36,12 +28,29 @@ const MOVE_NAMES_AR = {
   L2: "أدِر الوجه الأيسر (البرتقالي) نصف لفة (180°)"
 };
 
+const ALL_MOVES = Object.keys(MOVE_NAMES_AR);
+const INVERSE_MOVE = {
+  U: "U'", "U'": "U", U2: "U2",
+  D: "D'", "D'": "D", D2: "D2",
+  F: "F'", "F'": "F", F2: "F2",
+  B: "B'", "B'": "B", B2: "B2",
+  R: "R'", "R'": "R", R2: "R2",
+  L: "L'", "L'": "L", L2: "L2"
+};
+
 let selectedColor = "U";
 let cube = createSolvedCube();
 let historyStates = [];
 let solutionMoves = [];
 let currentStep = 0;
 let playTimer = null;
+
+let rotX = -28;
+let rotY = -38;
+let isDragging = false;
+let hasMoved = false;
+let startX = 0;
+let startY = 0;
 
 function createSolvedCube() {
   const c = {};
@@ -57,7 +66,17 @@ function cloneCube(c) {
   return copy;
 }
 
-// تدوير وجه واحد 90 درجة مع عقارب الساعة
+function cubeKey(c) {
+  return c.U.join("") + c.R.join("") + c.F.join("") + c.D.join("") + c.L.join("") + c.B.join("");
+}
+
+function isSolved(c) {
+  for (const f of ["U", "R", "F", "D", "L", "B"]) {
+    if (c[f].some((s) => s !== f)) return false;
+  }
+  return true;
+}
+
 function rotateFaceCW(arr) {
   return [
     arr[6], arr[3], arr[0],
@@ -66,7 +85,6 @@ function rotateFaceCW(arr) {
   ];
 }
 
-// تنفيذ حركة أساسية واحدة (U, D, F, B, R, L)
 function applyBaseMove(c, move) {
   c[move] = rotateFaceCW(c[move]);
   let temp;
@@ -131,7 +149,6 @@ function applySequence(c, seqStr, log = null) {
   }
 }
 
-// تبسيط الحركات المتتالية من نفس الوجه
 function simplifyMoves(moves) {
   const stack = [];
   for (const m of moves) {
@@ -149,254 +166,137 @@ function simplifyMoves(moves) {
   );
 }
 
-// التحقق من صحة عدد الألوان (9 لكل لون)
-function validateColors(c) {
+function validateCubeDetailed(c) {
   const counts = { U: 0, R: 0, F: 0, D: 0, L: 0, B: 0 };
   for (const f of Object.keys(counts)) {
-    for (const sticker of c[f]) counts[sticker]++;
+    for (const s of c[f]) counts[s]++;
   }
   for (const [k, v] of Object.entries(counts)) {
     if (v !== 9) {
-      return `اللون ${COLORS[k].name} مكرر ${v} مرات (يجب أن يكون 9 مربعات بالضبط).`;
+      return `اللون ${COLORS[k].name} عدد مربعاته ${v} بدلاً من 9.`;
     }
   }
-  return null;
-}
 
-// خوارزمية حل المكعب بطريقة الطبقات (CFOP / Beginner)
-function solveCubeState(initialCube) {
-  const c = cloneCube(initialCube);
-  const log = [];
-  const run = (seq) => applySequence(c, seq, log);
-
-  // 1. صليب الوجه الأبيض العلوي (White Cross)
-  const crossEdges = [
-    { targetFace: "F", sideIdx: 1, upIdx: 7, setup: "", back: "" },
-    { targetFace: "R", sideIdx: 1, upIdx: 5, setup: "U", back: "U'" },
-    { targetFace: "B", sideIdx: 1, upIdx: 1, setup: "U2", back: "U2" },
-    { targetFace: "L", sideIdx: 1, upIdx: 3, setup: "U'", back: "U" }
-  ];
-
-  const edgePositions = [
+  const edgeDefs = [
     ["U", 7, "F", 1], ["U", 5, "R", 1], ["U", 1, "B", 1], ["U", 3, "L", 1],
     ["D", 1, "F", 7], ["D", 5, "R", 7], ["D", 7, "B", 7], ["D", 3, "L", 7],
     ["F", 5, "R", 3], ["R", 5, "B", 3], ["B", 5, "L", 3], ["L", 5, "F", 3]
   ];
-
-  for (const edge of crossEdges) {
-    let guard = 0;
-    while (!(c.U[edge.upIdx] === "U" && c[edge.targetFace][edge.sideIdx] === edge.targetFace) && guard++ < 12) {
-      // إيجاد موقع الحافة المطلوبة
-      let found = null;
-      for (const [f1, i1, f2, i2] of edgePositions) {
-        if ((c[f1][i1] === "U" && c[f2][i2] === edge.targetFace) ||
-            (c[f2][i2] === "U" && c[f1][i1] === edge.targetFace)) {
-          found = [f1, i1, f2, i2];
-          break;
-        }
-      }
-      if (!found) return null;
-      const [f1, i1, f2, i2] = found;
-
-      // إذا كانت في الطبقة العلوية لكن في مكان أو اتجاه خاطئ ننزلها للأسفل
-      if (f1 === "U") {
-        const dropMap = { F: "F2", R: "R2", B: "B2", L: "L2" };
-        run(dropMap[f2]);
-        continue;
-      }
-      // إذا كانت في الطبقة الوسطى ننزلها للأسفل دون تخريب المحلول
-      if (f1 !== "D") {
-        const midDrop = {
-          "F-R": "R' D' R",
-          "R-B": "B' D' B",
-          "B-L": "L' D' L",
-          "L-F": "F' D' F"
-        };
-        run(midDrop[`${f1}-${f2}`]);
-        continue;
-      }
-      // الآن هي في الطبقة السفلية D؛ نلف D لتصبح تحت الوجه المستهدف
-      const order = ["F", "R", "B", "L"];
-      const curIdx = order.indexOf(f2);
-      const dstIdx = order.indexOf(edge.targetFace);
-      const diff = (dstIdx - curIdx + 4) % 4;
-      if (diff === 1) run("D");
-      else if (diff === 2) run("D2");
-      else if (diff === 3) run("D'");
-
-      // نرفعها للأعلى حسب اتجاه الأبيض
-      const liftMap = {
-        F: c.D[1] === "U" ? "F2" : "F' U' R U",
-        R: c.D[5] === "U" ? "R2" : "R' U' B U",
-        B: c.D[7] === "U" ? "B2" : "B' U' L U",
-        L: c.D[3] === "U" ? "L2" : "L' U' F U"
-      };
-      run(liftMap[edge.targetFace]);
+  const validEdges = new Set([
+    "FU", "RU", "BU", "LU", "DF", "DR", "BD", "DL", "FR", "BR", "BL", "FL"
+  ]);
+  const seenEdges = new Set();
+  for (const [f1, i1, f2, i2] of edgeDefs) {
+    const key = [c[f1][i1], c[f2][i2]].sort().join("");
+    if (!validEdges.has(key)) {
+      return `حافة بألوان غير صحيحة (${COLORS[c[f1][i1]].name} مع ${COLORS[c[f2][i2]].name}).`;
     }
+    if (seenEdges.has(key)) {
+      return `حافة (${COLORS[c[f1][i1]].name} و${COLORS[c[f2][i2]].name}) مكررة مرتين.`;
+    }
+    seenEdges.add(key);
   }
 
-  // 2. زوايا الطبقة الأولى (White Corners)
-  const corners = [
-    { f1: "F", f2: "R", uIdx: 8, c1: 2, c2: 0, dIdx: 2, alg: "R' D' R D" },
-    { f1: "R", f2: "B", uIdx: 2, c1: 2, c2: 0, dIdx: 8, alg: "B' D' B D" },
-    { f1: "B", f2: "L", uIdx: 0, c1: 2, c2: 0, dIdx: 6, alg: "L' D' L D" },
-    { f1: "L", f2: "F", uIdx: 6, c1: 2, c2: 0, dIdx: 0, alg: "F' D' F D" }
+  const cornerDefs = [
+    ["U", 8, "F", 2, "R", 0], ["U", 2, "R", 2, "B", 0],
+    ["U", 0, "B", 2, "L", 0], ["U", 6, "L", 2, "F", 0],
+    ["D", 2, "F", 8, "R", 6], ["D", 8, "R", 8, "B", 6],
+    ["D", 6, "B", 8, "L", 6], ["D", 0, "L", 8, "F", 6]
   ];
-
-  const cornerSlots = [
-    { pos: "U-F-R", stickers: () => [c.U[8], c.F[2], c.R[0]], kick: "R' D' R D" },
-    { pos: "U-R-B", stickers: () => [c.U[2], c.R[2], c.B[0]], kick: "B' D' B D" },
-    { pos: "U-B-L", stickers: () => [c.U[0], c.B[2], c.L[0]], kick: "L' D' L D" },
-    { pos: "U-L-F", stickers: () => [c.U[6], c.L[2], c.F[0]], kick: "F' D' F D" },
-    { pos: "D-F-R", stickers: () => [c.D[2], c.F[8], c.R[6]], under: "F-R" },
-    { pos: "D-R-B", stickers: () => [c.D[8], c.R[8], c.B[6]], under: "R-B" },
-    { pos: "D-B-L", stickers: () => [c.D[6], c.B[8], c.L[6]], under: "B-L" },
-    { pos: "D-L-F", stickers: () => [c.D[0], c.L[8], c.F[6]], under: "L-F" }
-  ];
-
-  for (const cr of corners) {
-    let guard = 0;
-    while (!(c.U[cr.uIdx] === "U" && c[cr.f1][cr.c1] === cr.f1 && c[cr.f2][cr.c2] === cr.f2) && guard++ < 15) {
-      const targetSet = ["U", cr.f1, cr.f2].sort().join("");
-      const slot = cornerSlots.find((s) => [...s.stickers()].sort().join("") === targetSet);
-      if (!slot) return null;
-
-      if (slot.kick) {
-        run(slot.kick);
-        continue;
-      }
-      const order = ["F-R", "R-B", "B-L", "L-F"];
-      const diff = (order.indexOf(`${cr.f1}-${cr.f2}`) - order.indexOf(slot.under) + 4) % 4;
-      if (diff === 1) run("D");
-      else if (diff === 2) run("D2");
-      else if (diff === 3) run("D'");
-
-      while (!(c.U[cr.uIdx] === "U" && c[cr.f1][cr.c1] === cr.f1) && guard++ < 22) {
-        run(cr.alg);
-      }
+  const validCorners = new Set([
+    "FRU", "BRU", "BLU", "FLU", "DFR", "BDR", "BDL", "DFL"
+  ]);
+  const seenCorners = new Set();
+  for (const [f1, i1, f2, i2, f3, i3] of cornerDefs) {
+    const cols = [c[f1][i1], c[f2][i2], c[f3][i3]];
+    const key = [...cols].sort().join("");
+    if (!validCorners.has(key)) {
+      return `زاوية بألوان غير صحيحة (${cols.map((x) => COLORS[x].name).join(" - ")}).`;
     }
-  }
-
-  // نقلب المكعب نظرياً عبر حل الطبقة الوسطى والأخيرة حول الوجه السفلي الأصفر (D)
-  const midEdges = [
-    { f1: "F", f2: "R", i1: 5, i2: 3, rightAlg: "D' R' D R D F D' F'", leftAlg: "D F D' F' D' R' D R" },
-    { f1: "R", f2: "B", i1: 5, i2: 3, rightAlg: "D' B' D B D R D' R'", leftAlg: "D R D' R' D' B' D B" },
-    { f1: "B", f2: "L", i1: 5, i2: 3, rightAlg: "D' L' D L D B D' B'", leftAlg: "D B D' B' D' L' D L" },
-    { f1: "L", f2: "F", i1: 5, i2: 3, rightAlg: "D' F' D F D L D' L'", leftAlg: "D L D' L' D' F' D F" }
-  ];
-
-  const bottomEdges = [
-    { side: "F", sIdx: 7, dIdx: 1 },
-    { side: "R", sIdx: 7, dIdx: 5 },
-    { side: "B", sIdx: 7, dIdx: 7 },
-    { side: "L", sIdx: 7, dIdx: 3 }
-  ];
-
-  // 3. الطبقة الوسطى (Middle Layer Edges)
-  for (const me of midEdges) {
-    let guard = 0;
-    while (!(c[me.f1][me.i1] === me.f1 && c[me.f2][me.i2] === me.f2) && guard++ < 12) {
-      // البحث في الطبقة السفلية
-      let bFound = bottomEdges.find(
-        (be) =>
-          (c[be.side][be.sIdx] === me.f1 && c.D[be.dIdx] === me.f2) ||
-          (c[be.side][be.sIdx] === me.f2 && c.D[be.dIdx] === me.f1)
-      );
-
-      if (!bFound) {
-        // إخراج القطعة العالقة في الطبقة الوسطى
-        const stuck = midEdges.find(
-          (other) =>
-            (c[other.f1][other.i1] === me.f1 && c[other.f2][other.i2] === me.f2) ||
-            (c[other.f1][other.i1] === me.f2 && c[other.f2][other.i2] === me.f1)
-        );
-        if (!stuck) return null;
-        run(stuck.rightAlg);
-        continue;
-      }
-
-      const frontColor = c[bFound.side][bFound.sIdx];
-      const order = ["F", "R", "B", "L"];
-      const diff = (order.indexOf(frontColor) - order.indexOf(bFound.side) + 4) % 4;
-      if (diff === 1) run("D");
-      else if (diff === 2) run("D2");
-      else if (diff === 3) run("D'");
-
-      if (frontColor === me.f1) run(me.rightAlg);
-      else run(me.leftAlg);
+    if (seenCorners.has(key)) {
+      return `زاوية (${cols.map((x) => COLORS[x].name).join(" - ")}) مكررة مرتين.`;
     }
+    seenCorners.add(key);
   }
 
-  // 4. صليب الوجه الأصفر السفلي (Yellow Cross on D)
-  let guard = 0;
-  while (!(c.D[1] === "D" && c.D[3] === "D" && c.D[5] === "D" && c.D[7] === "D") && guard++ < 8) {
-    const d1 = c.D[1] === "D";
-    const d5 = c.D[5] === "D";
-    const d7 = c.D[7] === "D";
-    const d3 = c.D[3] === "D";
-    if (!d1 && !d5 && !d7 && !d3) {
-      run("F L D L' D' F'");
-    } else if (d3 && d5) {
-      run("F L D L' D' F'");
-    } else if (d1 && d7) {
-      run("D F L D L' D' F'");
-    } else {
-      while (!(c.D[7] === "D" && c.D[5] === "D") && guard++ < 12) run("D");
-      run("F L D L' D' F'");
-    }
-  }
-
-  // 5. توجيه زوايا الوجه الأصفر (Orient Yellow Corners - Sune)
-  guard = 0;
-  while (!(c.D[0] === "D" && c.D[2] === "D" && c.D[6] === "D" && c.D[8] === "D") && guard++ < 14) {
-    const count = [0, 2, 6, 8].filter((i) => c.D[i] === "D").length;
-    if (count === 1) {
-      while (c.D[0] !== "D") run("D");
-    } else if (count === 0) {
-      while (c.L[8] !== "D") run("D");
-    } else {
-      while (c.F[6] !== "D") run("D");
-    }
-    run("L D L' D L D2 L'");
-  }
-
-  // 6. تبديل زوايا الطبقة الأخيرة (Permute Last Layer Corners)
-  guard = 0;
-  while (!(c.F[6] === c.F[8] && c.R[6] === c.R[8] && c.B[6] === c.B[8] && c.L[6] === c.L[8]) && guard++ < 6) {
-    let aligned = false;
-    for (let i = 0; i < 4; i++) {
-      if (c.B[6] === c.B[8]) {
-        aligned = true;
-        break;
-      }
-      run("D");
-    }
-    run("L' F L' B2 L F' L' B2 L2");
-  }
-
-  // 7. تبديل حواف الطبقة الأخيرة (Permute Last Layer Edges)
-  guard = 0;
-  while (!(c.F[7] === c.F[6] && c.R[7] === c.R[6] && c.B[7] === c.B[6] && c.L[7] === c.L[6]) && guard++ < 6) {
-    for (let i = 0; i < 4; i++) {
-      if (c.B[7] === c.B[6]) break;
-      run("D");
-    }
-    run("F2 D L R' F2 L' R D F2");
-  }
-
-  // محاذاة الطبقة الأخيرة مع المراكز
-  guard = 0;
-  while (c.F[7] !== "F" && guard++ < 4) run("D");
-
-  // التحقق من اكتمال الحل
-  for (const f of ["U", "R", "F", "D", "L", "B"]) {
-    if (c[f].some((s) => s !== f)) return null;
-  }
-
-  return simplifyMoves(log);
+  return null;
 }
 
-// بناء واجهة لوحة الألوان
+// حساب درجة قرب المكعب من الحالة المحلولة للاستخدام في البحث الموجّه
+function scoreCube(c) {
+  let score = 0;
+  for (const f of ["U", "R", "F", "D", "L", "B"]) {
+    for (let i = 0; i < 9; i++) {
+      if (c[f][i] === f) score += i === 4 ? 2 : 1;
+    }
+  }
+  return score;
+}
+
+// بحث ثنائي الاتجاه / موجّه لإيجاد تسلسل الحل بسرعة
+function findSolutionDirected(startCube) {
+  if (isSolved(startCube)) return [];
+
+  // 1. بحث BFS سريع للخلطات القريبة (حتى 7 حركات)
+  const queue = [{ state: cloneCube(startCube), path: [] }];
+  const visited = new Set([cubeKey(startCube)]);
+  let head = 0;
+  const maxBfsNodes = 25000;
+
+  while (head < queue.length && head < maxBfsNodes) {
+    const { state, path } = queue[head++];
+    if (path.length >= 7) continue;
+
+    for (const mv of ALL_MOVES) {
+      if (path.length > 0 && path[path.length - 1][0] === mv[0]) continue;
+      const next = cloneCube(state);
+      applyMove(next, mv);
+      if (isSolved(next)) return simplifyMoves([...path, mv]);
+
+      const k = cubeKey(next);
+      if (!visited.has(k)) {
+        visited.add(k);
+        queue.push({ state: next, path: [...path, mv] });
+      }
+    }
+  }
+
+  // 2. بحث Beam Search موجّه للخلطات الأعمق
+  let beam = [{ state: cloneCube(startCube), path: [], score: scoreCube(startCube) }];
+  const seenBeam = new Set([cubeKey(startCube)]);
+  const beamWidth = 350;
+  const maxDepth = 38;
+
+  for (let depth = 1; depth <= maxDepth; depth++) {
+    const candidates = [];
+    for (const node of beam) {
+      const lastFace = node.path.length ? node.path[node.path.length - 1][0] : "";
+      for (const mv of ALL_MOVES) {
+        if (mv[0] === lastFace) continue;
+        const next = cloneCube(node.state);
+        applyMove(next, mv);
+        if (isSolved(next)) {
+          return simplifyMoves([...node.path, mv]);
+        }
+        const k = cubeKey(next);
+        if (!seenBeam.has(k)) {
+          seenBeam.add(k);
+          candidates.push({
+            state: next,
+            path: [...node.path, mv],
+            score: scoreCube(next) + Math.random() * 0.4
+          });
+        }
+      }
+    }
+    if (candidates.length === 0) break;
+    candidates.sort((a, b) => b.score - a.score);
+    beam = candidates.slice(0, beamWidth);
+  }
+
+  return null;
+}
+
 function initPalette() {
   const paletteEl = document.getElementById("palette");
   paletteEl.innerHTML = "";
@@ -414,34 +314,82 @@ function initPalette() {
   }
 }
 
-// رسم المكعب المفرود
-function renderCube(displayCube = cube) {
-  const netEl = document.getElementById("cube-net");
-  netEl.innerHTML = "";
-  for (const faceKey of NET_LAYOUT) {
-    if (!faceKey) {
-      const empty = document.createElement("div");
-      empty.className = "face-empty";
-      netEl.appendChild(empty);
-      continue;
-    }
+function renderCube3D(displayCube = cube) {
+  const cubeEl = document.getElementById("cube-3d");
+  cubeEl.innerHTML = "";
+
+  for (const faceKey of ["F", "B", "R", "L", "U", "D"]) {
     const faceEl = document.createElement("div");
-    faceEl.className = "face";
+    faceEl.className = `face-3d face-${faceKey}`;
+
     displayCube[faceKey].forEach((colorKey, idx) => {
       const st = document.createElement("div");
       const isCenter = idx === 4;
-      st.className = "sticker" + (isCenter ? " center" : "");
+      st.className = "sticker-3d" + (isCenter ? " center" : "");
       st.style.backgroundColor = COLORS[colorKey].hex;
       if (isCenter) st.textContent = faceKey;
-      st.onclick = () => {
-        if (isCenter || solutionMoves.length > 0) return;
+
+      st.addEventListener("pointerup", (e) => {
+        if (hasMoved || isCenter) return;
+        e.stopPropagation();
+        if (solutionMoves.length > 0) clearSolution();
         cube[faceKey][idx] = selectedColor;
-        renderCube(cube);
-      };
+        renderCube3D(cube);
+      });
+
       faceEl.appendChild(st);
     });
-    netEl.appendChild(faceEl);
+
+    cubeEl.appendChild(faceEl);
   }
+}
+
+function updateCubeTransform(smooth = false) {
+  const cubeEl = document.getElementById("cube-3d");
+  cubeEl.classList.toggle("smooth-view", smooth);
+  cubeEl.style.transform = `rotateX(${rotX}deg) rotateY(${rotY}deg)`;
+}
+
+function init3DControls() {
+  const sceneEl = document.getElementById("scene");
+
+  sceneEl.addEventListener("pointerdown", (e) => {
+    isDragging = true;
+    hasMoved = false;
+    startX = e.clientX;
+    startY = e.clientY;
+    sceneEl.setPointerCapture(e.pointerId);
+  });
+
+  sceneEl.addEventListener("pointermove", (e) => {
+    if (!isDragging) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) hasMoved = true;
+
+    rotY += dx * 0.55;
+    rotX -= dy * 0.55;
+    rotX = Math.max(-85, Math.min(85, rotX));
+
+    startX = e.clientX;
+    startY = e.clientY;
+    updateCubeTransform(false);
+  });
+
+  const endDrag = () => {
+    isDragging = false;
+  };
+  sceneEl.addEventListener("pointerup", endDrag);
+  sceneEl.addEventListener("pointercancel", endDrag);
+
+  document.querySelectorAll(".chip-btn").forEach((btn) => {
+    btn.onclick = () => {
+      const [x, y] = btn.dataset.rot.split(",").map(Number);
+      rotX = x;
+      rotY = y;
+      updateCubeTransform(true);
+    };
+  });
 }
 
 function setStatus(msg, type = "") {
@@ -468,16 +416,16 @@ function updateStepUI() {
   if (total === 0) {
     document.getElementById("current-move").textContent = "جاهز";
     document.getElementById("move-desc").textContent = "اضغط «خلط عشوائي» أو لوّن مكعبك ثم اضغط «احسب الحل».";
-    renderCube(cube);
+    renderCube3D(cube);
   } else if (currentStep === 0) {
     document.getElementById("current-move").textContent = "البداية";
     document.getElementById("move-desc").textContent = "اضغط «التالي» لبدء تنفيذ خطوات الحل.";
-    renderCube(historyStates[0]);
+    renderCube3D(historyStates[0]);
   } else {
     const mv = solutionMoves[currentStep - 1];
     document.getElementById("current-move").textContent = mv;
     document.getElementById("move-desc").textContent = MOVE_NAMES_AR[mv] || mv;
-    renderCube(historyStates[currentStep]);
+    renderCube3D(historyStates[currentStep]);
   }
 
   document.querySelectorAll(".move-chip").forEach((chip, i) => {
@@ -494,7 +442,6 @@ function clearSolution() {
   updateStepUI();
 }
 
-// ربط الأزرار
 document.getElementById("btn-reset").onclick = () => {
   cube = createSolvedCube();
   clearSolution();
@@ -504,65 +451,68 @@ document.getElementById("btn-reset").onclick = () => {
 document.getElementById("btn-scramble").onclick = () => {
   cube = createSolvedCube();
   clearSolution();
-  const allMoves = Object.keys(MOVE_NAMES_AR);
   const seq = [];
   let lastFace = "";
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 12; i++) {
     let pick;
     do {
-      pick = allMoves[Math.floor(Math.random() * allMoves.length)];
+      pick = ALL_MOVES[Math.floor(Math.random() * ALL_MOVES.length)];
     } while (pick[0] === lastFace);
     lastFace = pick[0];
     seq.push(pick);
   }
   applySequence(cube, seq.join(" "));
-  renderCube(cube);
-  setStatus("تم خلط المكعب عشوائياً. اضغط «احسب الحل» الآن.", "ok");
+  renderCube3D(cube);
+  setStatus(`تم خلط المكعب (${seq.length} حركات). اضغط «احسب الحل» الآن.`, "ok");
 };
 
 document.getElementById("btn-solve").onclick = () => {
   stopAutoPlay();
-  const err = validateColors(cube);
-  if (err) {
-    setStatus(err, "error");
+  const validationError = validateCubeDetailed(cube);
+  if (validationError) {
+    setStatus(validationError, "error");
     return;
   }
-  const moves = solveCubeState(cube);
-  if (!moves) {
-    setStatus("ترتيب الألوان الحالي غير قابل للحل فيزيائياً؛ راجع تلوين القطع.", "error");
-    return;
-  }
-  if (moves.length === 0) {
+  if (isSolved(cube)) {
     setStatus("المكعب محلول بالفعل!", "ok");
     clearSolution();
     return;
   }
 
-  solutionMoves = moves;
-  historyStates = [cloneCube(cube)];
-  const temp = cloneCube(cube);
-  for (const mv of moves) {
-    applyMove(temp, mv);
-    historyStates.push(cloneCube(temp));
-  }
-  currentStep = 0;
+  setStatus("جاري حساب خطوات الحل...", "");
+  setTimeout(() => {
+    const moves = findSolutionDirected(cube);
+    if (!moves) {
+      setStatus("الحالة معقدة جداً أو غير قابلة للحل؛ جرّب خلطاً أقل أو راجع الألوان.", "error");
+      return;
+    }
 
-  const listEl = document.getElementById("moves-list");
-  listEl.innerHTML = "";
-  moves.forEach((mv, idx) => {
-    const chip = document.createElement("span");
-    chip.className = "move-chip";
-    chip.textContent = mv;
-    chip.onclick = () => {
-      stopAutoPlay();
-      currentStep = idx + 1;
-      updateStepUI();
-    };
-    listEl.appendChild(chip);
-  });
+    solutionMoves = moves;
+    historyStates = [cloneCube(cube)];
+    const temp = cloneCube(cube);
+    for (const mv of moves) {
+      applyMove(temp, mv);
+      historyStates.push(cloneCube(temp));
+    }
+    currentStep = 0;
 
-  setStatus(`تم إيجاد الحل في ${moves.length} خطوة!`, "ok");
-  updateStepUI();
+    const listEl = document.getElementById("moves-list");
+    listEl.innerHTML = "";
+    moves.forEach((mv, idx) => {
+      const chip = document.createElement("span");
+      chip.className = "move-chip";
+      chip.textContent = mv;
+      chip.onclick = () => {
+        stopAutoPlay();
+        currentStep = idx + 1;
+        updateStepUI();
+      };
+      listEl.appendChild(chip);
+    });
+
+    setStatus(`تم إيجاد الحل في ${moves.length} خطوة!`, "ok");
+    updateStepUI();
+  }, 30);
 };
 
 document.getElementById("btn-prev").onclick = () => {
@@ -598,6 +548,6 @@ document.getElementById("btn-play").onclick = () => {
   }, 900);
 };
 
-// تشغيل مبدئي
 initPalette();
-renderCube(cube);
+renderCube3D(cube);
+init3DControls();
