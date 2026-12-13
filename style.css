@@ -8,8 +8,8 @@
   --primary-hover: #2563eb;
   --secondary: #28354d;
   --secondary-hover: #364766;
-  --cube-size: 192px;
-  --half-cube: 96px;
+  --cubie-size: 62px;
+  --step: 64px;
 }
 
 * {
@@ -34,17 +34,17 @@ body {
 
 .header {
   text-align: center;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
 
 .header h1 {
-  font-size: 1.65rem;
+  font-size: 1.6rem;
   margin-bottom: 4px;
 }
 
 .header p {
   color: var(--muted);
-  font-size: 0.92rem;
+  font-size: 0.9rem;
 }
 
 .main-grid {
@@ -68,13 +68,13 @@ body {
 }
 
 .card h2 {
-  font-size: 1.18rem;
+  font-size: 1.16rem;
   margin-bottom: 6px;
 }
 
 .hint {
   color: var(--muted);
-  font-size: 0.86rem;
+  font-size: 0.85rem;
   margin-bottom: 12px;
 }
 
@@ -87,38 +87,38 @@ body {
 }
 
 .swatch {
-  width: 38px;
-  height: 38px;
+  width: 40px;
+  height: 40px;
   border-radius: 10px;
-  border: 3px solid rgba(255, 255, 255, 0.15);
+  border: 3px solid rgba(255, 255, 255, 0.2);
   cursor: pointer;
   transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
 }
 
 .swatch.active {
   border-color: #38bdf8;
-  transform: scale(1.14);
-  box-shadow: 0 0 12px rgba(56, 189, 248, 0.6);
+  transform: scale(1.15);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.7);
 }
 
-/* مسرح الـ 3D */
 .scene-wrapper {
   background: radial-gradient(circle, #1e2d4a 0%, #090e1a 100%);
   border: 1px solid var(--border);
   border-radius: 14px;
-  padding: 16px 10px 12px;
+  padding: 14px 10px 12px;
   margin-bottom: 14px;
   display: flex;
   flex-direction: column;
   align-items: center;
   touch-action: none;
   user-select: none;
+  -webkit-user-select: none;
 }
 
 .scene {
-  width: 260px;
-  height: 260px;
-  perspective: 850px;
+  width: 270px;
+  height: 270px;
+  perspective: 900px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -130,44 +130,61 @@ body {
 }
 
 .cube-3d {
-  width: var(--cube-size);
-  height: var(--cube-size);
+  width: 0;
+  height: 0;
   position: relative;
   transform-style: preserve-3d;
   transform: rotateX(-28deg) rotateY(-38deg);
-  transition: transform 0.08s ease-out;
 }
 
 .cube-3d.smooth-view {
   transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.face-3d {
+.cube-static,
+.cube-pivot {
   position: absolute;
-  width: var(--cube-size);
-  height: var(--cube-size);
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  grid-template-rows: repeat(3, 1fr);
-  gap: 5px;
-  padding: 6px;
-  background: #090d16;
-  border: 2px solid #020617;
-  border-radius: 10px;
-  backface-visibility: visible;
-  direction: ltr;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  transform-style: preserve-3d;
 }
 
-/* تموضع الأوجه الستة في الفضاء ثلاثي الأبعاد */
-.face-F { transform: rotateY(0deg) translateZ(var(--half-cube)); }
-.face-B { transform: rotateY(180deg) translateZ(var(--half-cube)); }
-.face-R { transform: rotateY(90deg) translateZ(var(--half-cube)); }
-.face-L { transform: rotateY(-90deg) translateZ(var(--half-cube)); }
-.face-U { transform: rotateX(90deg) translateZ(var(--half-cube)); }
-.face-D { transform: rotateX(-90deg) translateZ(var(--half-cube)); }
+/* القطع الـ 26 الفردية للمكعب */
+.cubie {
+  position: absolute;
+  width: var(--cubie-size);
+  height: var(--cubie-size);
+  margin-left: calc(var(--cubie-size) / -2);
+  margin-top: calc(var(--cubie-size) / -2);
+  transform-style: preserve-3d;
+}
 
-.sticker-3d {
-  border-radius: 7px;
+.cubie-face {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  background: #090d16;
+  border: 2px solid #020617;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backface-visibility: hidden;
+}
+
+.cubie-face.front  { transform: rotateY(0deg) translateZ(calc(var(--cubie-size) / 2)); }
+.cubie-face.back   { transform: rotateY(180deg) translateZ(calc(var(--cubie-size) / 2)); }
+.cubie-face.right  { transform: rotateY(90deg) translateZ(calc(var(--cubie-size) / 2)); }
+.cubie-face.left   { transform: rotateY(-90deg) translateZ(calc(var(--cubie-size) / 2)); }
+.cubie-face.top    { transform: rotateX(90deg) translateZ(calc(var(--cubie-size) / 2)); }
+.cubie-face.bottom { transform: rotateX(-90deg) translateZ(calc(var(--cubie-size) / 2)); }
+
+.sticker {
+  width: 86%;
+  height: 86%;
+  border-radius: 6px;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -176,16 +193,11 @@ body {
   font-size: 0.85rem;
   color: rgba(0, 0, 0, 0.55);
   box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.35), inset 0 -2px 5px rgba(0, 0, 0, 0.25);
-  transition: filter 0.12s, transform 0.1s;
 }
 
-.sticker-3d:hover {
-  filter: brightness(1.08);
-}
-
-.sticker-3d.center {
+.sticker.center {
   cursor: default;
-  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.28);
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.3);
 }
 
 .view-buttons {
@@ -193,7 +205,7 @@ body {
   gap: 6px;
   flex-wrap: wrap;
   justify-content: center;
-  margin-top: 10px;
+  margin-top: 8px;
 }
 
 .chip-btn {
@@ -201,7 +213,7 @@ body {
   color: #e2e8f0;
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 999px;
-  padding: 4px 10px;
+  padding: 5px 11px;
   font-size: 0.78rem;
   cursor: pointer;
 }
