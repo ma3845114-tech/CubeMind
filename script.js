@@ -1,3 +1,4 @@
+// الألوان القياسية: الأصفر (U) في الأعلى والأبيض (D) في الأسفل
 const COLORS = {
   U: { name: "أصفر", hex: "#eab308" },
   R: { name: "أحمر", hex: "#ef4444" },
@@ -44,13 +45,14 @@ let historyStates = [];
 let solutionMoves = [];
 let currentStep = 0;
 let playTimer = null;
+let isAnimating = false;
 
 let rotX = -28;
 let rotY = -38;
 let isDragging = false;
-let hasMoved = false;
-let startX = 0;
-let startY = 0;
+let dragMoved = false;
+let pointerStartX = 0;
+let pointerStartY = 0;
 
 function createSolvedCube() {
   const c = {};
@@ -64,10 +66,6 @@ function cloneCube(c) {
   const copy = {};
   for (const f in c) copy[f] = [...c[f]];
   return copy;
-}
-
-function cubeKey(c) {
-  return c.U.join("") + c.R.join("") + c.F.join("") + c.D.join("") + c.L.join("") + c.B.join("");
 }
 
 function isSolved(c) {
@@ -166,6 +164,7 @@ function simplifyMoves(moves) {
   );
 }
 
+// فحص صحة الألوان والقطع قبل الحل
 function validateCubeDetailed(c) {
   const counts = { U: 0, R: 0, F: 0, D: 0, L: 0, B: 0 };
   for (const f of Object.keys(counts)) {
@@ -189,7 +188,7 @@ function validateCubeDetailed(c) {
   for (const [f1, i1, f2, i2] of edgeDefs) {
     const key = [c[f1][i1], c[f2][i2]].sort().join("");
     if (!validEdges.has(key)) {
-      return `حافة بألوان غير صحيحة (${COLORS[c[f1][i1]].name} مع ${COLORS[c[f2][i2]].name}).`;
+      return `حافة بألوان مستحيلة (${COLORS[c[f1][i1]].name} مع ${COLORS[c[f2][i2]].name}).`;
     }
     if (seenEdges.has(key)) {
       return `حافة (${COLORS[c[f1][i1]].name} و${COLORS[c[f2][i2]].name}) مكررة مرتين.`;
@@ -211,7 +210,7 @@ function validateCubeDetailed(c) {
     const cols = [c[f1][i1], c[f2][i2], c[f3][i3]];
     const key = [...cols].sort().join("");
     if (!validCorners.has(key)) {
-      return `زاوية بألوان غير صحيحة (${cols.map((x) => COLORS[x].name).join(" - ")}).`;
+      return `زاوية بألوان مستحيلة (${cols.map((x) => COLORS[x].name).join(" - ")}).`;
     }
     if (seenCorners.has(key)) {
       return `زاوية (${cols.map((x) => COLORS[x].name).join(" - ")}) مكررة مرتين.`;
@@ -222,79 +221,354 @@ function validateCubeDetailed(c) {
   return null;
 }
 
-// حساب درجة قرب المكعب من الحالة المحلولة للاستخدام في البحث الموجّه
-function scoreCube(c) {
-  let score = 0;
-  for (const f of ["U", "R", "F", "D", "L", "B"]) {
-    for (let i = 0; i < 9; i++) {
-      if (c[f][i] === f) score += i === 4 ? 2 : 1;
+// محرك الحل المضمون (Layer-by-Layer الكامل والمُحكم)
+function solveCubeGuaranteed(initialCube) {
+  const c = cloneCube(initialCube);
+  const log = [];
+  const run = (seq) => applySequence(c, seq, log);
+
+  // 1. صليب الوجه العلوي (U)
+  const crossEdges = [
+    { targetFace: "F", sideIdx: 1, upIdx: 7 },
+    { targetFace: "R", sideIdx: 1, upIdx: 5 },
+    { targetFace: "B", sideIdx: 1, upIdx: 1 },
+    { targetFace: "L", sideIdx: 1, upIdx: 3 }
+  ];
+
+  const edgePositions = [
+    ["U", 7, "F", 1], ["U", 5, "R", 1], ["U", 1, "B", 1], ["U", 3, "L", 1],
+    ["D", 1, "F", 7], ["D", 5, "R", 7], ["D", 7, "B", 7], ["D", 3, "L", 7],
+    ["F", 5, "R", 3], ["R", 5, "B", 3], ["B", 5, "L", 3], ["L", 5, "F", 3]
+  ];
+
+  for (const edge of crossEdges) {
+    let guard = 0;
+    while (!(c.U[edge.upIdx] === "U" && c[edge.targetFace][edge.sideIdx] === edge.targetFace) && guard++ < 15) {
+      let found = null;
+      for (const [f1, i1, f2, i2] of edgePositions) {
+        if ((c[f1][i1] === "U" && c[f2][i2] === edge.targetFace) ||
+            (c[f2][i2] === "U" && c[f1][i1] === edge.targetFace)) {
+          found = [f1, i1, f2, i2];
+          break;
+        }
+      }
+      if (!found) return { error: "تعذر إيجاد إحدى حواف الصليب العلوي." };
+      const [f1, i1, f2, i2] = found;
+
+      if (f1 === "U") {
+        run({ F: "F2", R: "R2", B: "B2", L: "L2" }[f2]);
+        continue;
+      }
+      if (f1 !== "D") {
+        run({ "F-R": "R' D' R", "R-B": "B' D' B", "B-L": "L' D' L", "L-F": "F' D' F" }[`${f1}-${f2}`]);
+        continue;
+      }
+      const order = ["F", "R", "B", "L"];
+      const diff = (order.indexOf(edge.targetFace) - order.indexOf(f2) + 4) % 4;
+      if (diff === 1) run("D");
+      else if (diff === 2) run("D2");
+      else if (diff === 3) run("D'");
+
+      run({
+        F: c.D[1] === "U" ? "F2" : "F' U' R U",
+        R: c.D[5] === "U" ? "R2" : "R' U' B U",
+        B: c.D[7] === "U" ? "B2" : "B' U' L U",
+        L: c.D[3] === "U" ? "L2" : "L' U' F U"
+      }[edge.targetFace]);
     }
   }
-  return score;
+
+  // 2. زوايا الطبقة الأولى (U)
+  const corners = [
+    { f1: "F", f2: "R", uIdx: 8, c1: 2, c2: 0, alg: "R' D' R D" },
+    { f1: "R", f2: "B", uIdx: 2, c1: 2, c2: 0, alg: "B' D' B D" },
+    { f1: "B", f2: "L", uIdx: 0, c1: 2, c2: 0, alg: "L' D' L D" },
+    { f1: "L", f2: "F", uIdx: 6, c1: 2, c2: 0, alg: "F' D' F D" }
+  ];
+
+  const cornerSlots = [
+    { stickers: () => [c.U[8], c.F[2], c.R[0]], kick: "R' D' R D" },
+    { stickers: () => [c.U[2], c.R[2], c.B[0]], kick: "B' D' B D" },
+    { stickers: () => [c.U[0], c.B[2], c.L[0]], kick: "L' D' L D" },
+    { stickers: () => [c.U[6], c.L[2], c.F[0]], kick: "F' D' F D" },
+    { stickers: () => [c.D[2], c.F[8], c.R[6]], under: "F-R" },
+    { stickers: () => [c.D[8], c.R[8], c.B[6]], under: "R-B" },
+    { stickers: () => [c.D[6], c.B[8], c.L[6]], under: "B-L" },
+    { stickers: () => [c.D[0], c.L[8], c.F[6]], under: "L-F" }
+  ];
+
+  for (const cr of corners) {
+    let guard = 0;
+    while (!(c.U[cr.uIdx] === "U" && c[cr.f1][cr.c1] === cr.f1 && c[cr.f2][cr.c2] === cr.f2) && guard++ < 15) {
+      const targetSet = ["U", cr.f1, cr.f2].sort().join("");
+      const slot = cornerSlots.find((s) => [...s.stickers()].sort().join("") === targetSet);
+      if (!slot) return { error: "تعذر إيجاد إحدى زوايا الطبقة العلوية." };
+
+      if (slot.kick) {
+        run(slot.kick);
+        continue;
+      }
+      const order = ["F-R", "R-B", "B-L", "L-F"];
+      const diff = (order.indexOf(`${cr.f1}-${cr.f2}`) - order.indexOf(slot.under) + 4) % 4;
+      if (diff === 1) run("D");
+      else if (diff === 2) run("D2");
+      else if (diff === 3) run("D'");
+
+      let inner = 0;
+      while (!(c.U[cr.uIdx] === "U" && c[cr.f1][cr.c1] === cr.f1) && inner++ < 8) {
+        run(cr.alg);
+      }
+    }
+  }
+
+  // 3. الطبقة الوسطى
+  const midEdges = [
+    { f1: "F", f2: "R", i1: 5, i2: 3, rightAlg: "D' R' D R D F D' F'", leftAlg: "D F D' F' D' R' D R" },
+    { f1: "R", f2: "B", i1: 5, i2: 3, rightAlg: "D' B' D B D R D' R'", leftAlg: "D R D' R' D' B' D B" },
+    { f1: "B", f2: "L", i1: 5, i2: 3, rightAlg: "D' L' D L D B D' B'", leftAlg: "D B D' B' D' L' D L" },
+    { f1: "L", f2: "F", i1: 5, i2: 3, rightAlg: "D' F' D F D L D' L'", leftAlg: "D L D' L' D' F' D F" }
+  ];
+
+  const bottomEdges = [
+    { side: "F", sIdx: 7, dIdx: 1 },
+    { side: "R", sIdx: 7, dIdx: 5 },
+    { side: "B", sIdx: 7, dIdx: 7 },
+    { side: "L", sIdx: 7, dIdx: 3 }
+  ];
+
+  for (const me of midEdges) {
+    let guard = 0;
+    while (!(c[me.f1][me.i1] === me.f1 && c[me.f2][me.i2] === me.f2) && guard++ < 15) {
+      let bFound = bottomEdges.find(
+        (be) =>
+          (c[be.side][be.sIdx] === me.f1 && c.D[be.dIdx] === me.f2) ||
+          (c[be.side][be.sIdx] === me.f2 && c.D[be.dIdx] === me.f1)
+      );
+
+      if (!bFound) {
+        const stuck = midEdges.find(
+          (other) =>
+            (c[other.f1][other.i1] === me.f1 && c[other.f2][other.i2] === me.f2) ||
+            (c[other.f1][other.i1] === me.f2 && c[other.f2][other.i2] === me.f1)
+        );
+        if (!stuck) return { error: "تعذر إيجاد إحدى قطع الطبقة الوسطى." };
+        run(stuck.rightAlg);
+        continue;
+      }
+
+      const frontColor = c[bFound.side][bFound.sIdx];
+      const order = ["F", "R", "B", "L"];
+      const diff = (order.indexOf(frontColor) - order.indexOf(bFound.side) + 4) % 4;
+      if (diff === 1) run("D");
+      else if (diff === 2) run("D2");
+      else if (diff === 3) run("D'");
+
+      if (frontColor === me.f1) run(me.rightAlg);
+      else run(me.leftAlg);
+    }
+  }
+
+  // 4. صليب الوجه السفلي (D)
+  let guard = 0;
+  while (!(c.D[1] === "D" && c.D[3] === "D" && c.D[5] === "D" && c.D[7] === "D") && guard++ < 8) {
+    const d1 = c.D[1] === "D";
+    const d5 = c.D[5] === "D";
+    const d7 = c.D[7] === "D";
+    const d3 = c.D[3] === "D";
+    if (!d1 && !d5 && !d7 && !d3) {
+      run("F L D L' D' F'");
+    } else if (d3 && d5) {
+      run("F L D L' D' F'");
+    } else if (d1 && d7) {
+      run("D F L D L' D' F'");
+    } else {
+      let rot = 0;
+      while (!(c.D[7] === "D" && c.D[5] === "D") && rot++ < 4) run("D");
+      run("F L D L' D' F'");
+    }
+  }
+  if (!(c.D[1] === "D" && c.D[3] === "D" && c.D[5] === "D" && c.D[7] === "D")) {
+    return { error: "حافة مقلوبة (Edge Flip) — المكعب مفكوك ومركب خطأ." };
+  }
+
+  // 5. توجيه زوايا الوجه السفلي (D) باستخدام Sune
+  // L D L' D L D2 L' تحافظ على D[0] وتلفّ D[2], D[6], D[8]
+  guard = 0;
+  while (!(c.D[0] === "D" && c.D[2] === "D" && c.D[6] === "D" && c.D[8] === "D") && guard++ < 12) {
+    const count = [0, 2, 6, 8].filter((i) => c.D[i] === "D").length;
+    if (count === 1) {
+      while (c.D[0] !== "D") run("D");
+    } else if (count === 0) {
+      while (c.L[8] !== "D") run("D");
+    } else {
+      while (c.F[6] !== "D") run("D");
+    }
+    run("L D L' D L D2 L'");
+  }
+  if (!(c.D[0] === "D" && c.D[2] === "D" && c.D[6] === "D" && c.D[8] === "D")) {
+    return { error: "زاوية مفتولة (Corner Twist) — لفّ إحدى الزوايا فيزيائياً ثم أعد المحاولة." };
+  }
+
+  // 6. تبديل زوايا الطبقة الأخيرة (Aa-Perm حول D)
+  // L' F L' B2 L F' L' B2 L2 تبدّل 3 زوايا وتترك زاوية D[6] (خلف-يسار) ثابتة
+  guard = 0;
+  while (!(c.F[6] === c.F[8] && c.R[6] === c.R[8] && c.B[6] === c.B[8] && c.L[6] === c.L[8]) && guard++ < 6) {
+    for (let i = 0; i < 4; i++) {
+      if (c.B[6] === c.B[8]) break;
+      run("D");
+    }
+    run("L' F L' B2 L F' L' B2 L2");
+  }
+
+  // 7. تبديل حواف الطبقة الأخيرة (Ua-Perm حول D)
+  // F2 D L R' F2 L' R D F2 تترك الحافة الخلفية B[7] ثابتة وتبدّل الثلاث الباقية
+  guard = 0;
+  while (!(c.F[7] === c.F[6] && c.R[7] === c.R[6] && c.B[7] === c.B[6] && c.L[7] === c.L[6]) && guard++ < 6) {
+    for (let i = 0; i < 4; i++) {
+      if (c.B[7] === c.B[6]) break;
+      run("D");
+    }
+    run("F2 D L R' F2 L' R D F2");
+  }
+
+  guard = 0;
+  while (c.F[7] !== "F" && guard++ < 4) run("D");
+
+  if (!isSolved(c)) {
+    return { error: "تبديل غير قانوني بين قطعتين (Parity) — راجع تلوين القطع." };
+  }
+
+  return { moves: simplifyMoves(log) };
 }
 
-// بحث ثنائي الاتجاه / موجّه لإيجاد تسلسل الحل بسرعة
-function findSolutionDirected(startCube) {
-  if (isSolved(startCube)) return [];
+// ==========================================
+// بناء المكعب ثلاثي الأبعاد من 26 قطعة فعلية
+// ==========================================
+// خريطة ربط كل وجه من القطع الـ 26 بمؤشر المصفوفة في state
+function getStickerIndex(face, x, y, z) {
+  // x: -1 (L), 0, +1 (R)
+  // y: -1 (U), 0, +1 (D)
+  // z: +1 (F), 0, -1 (B)
+  if (face === "U" && y === -1) return (z + 1) * 3 + (x + 1);
+  if (face === "D" && y === 1)  return (1 - z) * 3 + (x + 1);
+  if (face === "F" && z === 1)  return (y + 1) * 3 + (x + 1);
+  if (face === "B" && z === -1) return (y + 1) * 3 + (1 - x);
+  if (face === "R" && x === 1)  return (y + 1) * 3 + (1 - z);
+  if (face === "L" && x === -1) return (y + 1) * 3 + (z + 1);
+  return -1;
+}
 
-  // 1. بحث BFS سريع للخلطات القريبة (حتى 7 حركات)
-  const queue = [{ state: cloneCube(startCube), path: [] }];
-  const visited = new Set([cubeKey(startCube)]);
-  let head = 0;
-  const maxBfsNodes = 25000;
+function renderCube3D(displayCube = cube, pivotInfo = null) {
+  const staticEl = document.getElementById("cube-static");
+  const pivotEl = document.getElementById("cube-pivot");
+  staticEl.innerHTML = "";
+  pivotEl.innerHTML = "";
+  pivotEl.style.transition = "none";
+  pivotEl.style.transform = "none";
 
-  while (head < queue.length && head < maxBfsNodes) {
-    const { state, path } = queue[head++];
-    if (path.length >= 7) continue;
+  const step = 64;
 
-    for (const mv of ALL_MOVES) {
-      if (path.length > 0 && path[path.length - 1][0] === mv[0]) continue;
-      const next = cloneCube(state);
-      applyMove(next, mv);
-      if (isSolved(next)) return simplifyMoves([...path, mv]);
+  for (let x = -1; x <= 1; x++) {
+    for (let y = -1; y <= 1; y++) {
+      for (let z = -1; z <= 1; z++) {
+        if (x === 0 && y === 0 && z === 0) continue;
 
-      const k = cubeKey(next);
-      if (!visited.has(k)) {
-        visited.add(k);
-        queue.push({ state: next, path: [...path, mv] });
+        const cubie = document.createElement("div");
+        cubie.className = "cubie";
+        cubie.style.transform = `translate3d(${x * step}px, ${y * step}px, ${z * step}px)`;
+
+        const faces = [
+          { key: "U", cls: "top",    cond: y === -1 },
+          { key: "D", cls: "bottom", cond: y === 1 },
+          { key: "F", cls: "front",  cond: z === 1 },
+          { key: "B", cls: "back",   cond: z === -1 },
+          { key: "R", cls: "right",  cond: x === 1 },
+          { key: "L", cls: "left",   cond: x === -1 }
+        ];
+
+        for (const f of faces) {
+          const faceDiv = document.createElement("div");
+          faceDiv.className = `cubie-face ${f.cls}`;
+
+          if (f.cond) {
+            const idx = getStickerIndex(f.key, x, y, z);
+            const colorKey = displayCube[f.key][idx];
+            const isCenter = idx === 4;
+
+            const sticker = document.createElement("div");
+            sticker.className = "sticker" + (isCenter ? " center" : "");
+            sticker.style.backgroundColor = COLORS[colorKey].hex;
+            if (isCenter) sticker.textContent = f.key;
+
+            // التلوين عند النقر المباشر
+            sticker.addEventListener("click", (e) => {
+              e.stopPropagation();
+              if (dragMoved || isCenter || isAnimating) return;
+              if (solutionMoves.length > 0) clearSolution();
+              cube[f.key][idx] = selectedColor;
+              renderCube3D(cube);
+            });
+
+            faceDiv.appendChild(sticker);
+          }
+
+          cubie.appendChild(faceDiv);
+        }
+
+        // تحديد هل القطعة تنتمي للطبقة المتحركة أم الثابتة
+        let inPivot = false;
+        if (pivotInfo) {
+          const f = pivotInfo.face;
+          if (f === "U" && y === -1) inPivot = true;
+          if (f === "D" && y === 1)  inPivot = true;
+          if (f === "F" && z === 1)  inPivot = true;
+          if (f === "B" && z === -1) inPivot = true;
+          if (f === "R" && x === 1)  inPivot = true;
+          if (f === "L" && x === -1) inPivot = true;
+        }
+
+        if (inPivot) pivotEl.appendChild(cubie);
+        else staticEl.appendChild(cubie);
       }
     }
   }
+}
 
-  // 2. بحث Beam Search موجّه للخلطات الأعمق
-  let beam = [{ state: cloneCube(startCube), path: [], score: scoreCube(startCube) }];
-  const seenBeam = new Set([cubeKey(startCube)]);
-  const beamWidth = 350;
-  const maxDepth = 38;
+// تحريك دوران الطبقة ثلاثية الأبعاد فعلياً قبل الانتقال للحالة التالية
+function animateLayerMove(fromState, moveToken, toState, onComplete) {
+  if (isAnimating) return;
+  isAnimating = true;
 
-  for (let depth = 1; depth <= maxDepth; depth++) {
-    const candidates = [];
-    for (const node of beam) {
-      const lastFace = node.path.length ? node.path[node.path.length - 1][0] : "";
-      for (const mv of ALL_MOVES) {
-        if (mv[0] === lastFace) continue;
-        const next = cloneCube(node.state);
-        applyMove(next, mv);
-        if (isSolved(next)) {
-          return simplifyMoves([...node.path, mv]);
-        }
-        const k = cubeKey(next);
-        if (!seenBeam.has(k)) {
-          seenBeam.add(k);
-          candidates.push({
-            state: next,
-            path: [...node.path, mv],
-            score: scoreCube(next) + Math.random() * 0.4
-          });
-        }
-      }
-    }
-    if (candidates.length === 0) break;
-    candidates.sort((a, b) => b.score - a.score);
-    beam = candidates.slice(0, beamWidth);
-  }
+  const face = moveToken[0];
+  const mod = moveToken.slice(1);
+  const mult = mod === "'" ? -1 : mod === "2" ? 2 : 1;
 
-  return null;
+  // زوايا الدوران الصحيحة في نظام CSS 3D
+  const axisMap = {
+    U: { axis: "Y", deg: -90 * mult },
+    D: { axis: "Y", deg: 90 * mult },
+    R: { axis: "X", deg: 90 * mult },
+    L: { axis: "X", deg: -90 * mult },
+    F: { axis: "Z", deg: 90 * mult },
+    B: { axis: "Z", deg: -90 * mult }
+  };
+
+  const { axis, deg } = axisMap[face];
+  renderCube3D(fromState, { face });
+
+  const pivotEl = document.getElementById("cube-pivot");
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      pivotEl.style.transition = "transform 0.42s cubic-bezier(0.25, 0.9, 0.35, 1)";
+      pivotEl.style.transform = `rotate${axis}(${deg}deg)`;
+    });
+  });
+
+  setTimeout(() => {
+    isAnimating = false;
+    renderCube3D(toState);
+    if (onComplete) onComplete();
+  }, 440);
 }
 
 function initPalette() {
@@ -302,6 +576,7 @@ function initPalette() {
   paletteEl.innerHTML = "";
   for (const [key, info] of Object.entries(COLORS)) {
     const btn = document.createElement("button");
+    btn.type = "button";
     btn.className = "swatch" + (key === selectedColor ? " active" : "");
     btn.style.backgroundColor = info.hex;
     btn.title = info.name;
@@ -311,36 +586,6 @@ function initPalette() {
       btn.classList.add("active");
     };
     paletteEl.appendChild(btn);
-  }
-}
-
-function renderCube3D(displayCube = cube) {
-  const cubeEl = document.getElementById("cube-3d");
-  cubeEl.innerHTML = "";
-
-  for (const faceKey of ["F", "B", "R", "L", "U", "D"]) {
-    const faceEl = document.createElement("div");
-    faceEl.className = `face-3d face-${faceKey}`;
-
-    displayCube[faceKey].forEach((colorKey, idx) => {
-      const st = document.createElement("div");
-      const isCenter = idx === 4;
-      st.className = "sticker-3d" + (isCenter ? " center" : "");
-      st.style.backgroundColor = COLORS[colorKey].hex;
-      if (isCenter) st.textContent = faceKey;
-
-      st.addEventListener("pointerup", (e) => {
-        if (hasMoved || isCenter) return;
-        e.stopPropagation();
-        if (solutionMoves.length > 0) clearSolution();
-        cube[faceKey][idx] = selectedColor;
-        renderCube3D(cube);
-      });
-
-      faceEl.appendChild(st);
-    });
-
-    cubeEl.appendChild(faceEl);
   }
 }
 
@@ -355,32 +600,30 @@ function init3DControls() {
 
   sceneEl.addEventListener("pointerdown", (e) => {
     isDragging = true;
-    hasMoved = false;
-    startX = e.clientX;
-    startY = e.clientY;
-    sceneEl.setPointerCapture(e.pointerId);
+    dragMoved = false;
+    pointerStartX = e.clientX;
+    pointerStartY = e.clientY;
   });
 
-  sceneEl.addEventListener("pointermove", (e) => {
+  window.addEventListener("pointermove", (e) => {
     if (!isDragging) return;
-    const dx = e.clientX - startX;
-    const dy = e.clientY - startY;
-    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) hasMoved = true;
+    const dx = e.clientX - pointerStartX;
+    const dy = e.clientY - pointerStartY;
+    if (Math.abs(dx) > 5 || Math.abs(dy) > 5) dragMoved = true;
 
     rotY += dx * 0.55;
     rotX -= dy * 0.55;
     rotX = Math.max(-85, Math.min(85, rotX));
 
-    startX = e.clientX;
-    startY = e.clientY;
+    pointerStartX = e.clientX;
+    pointerStartY = e.clientY;
     updateCubeTransform(false);
   });
 
-  const endDrag = () => {
+  window.addEventListener("pointerup", () => {
     isDragging = false;
-  };
-  sceneEl.addEventListener("pointerup", endDrag);
-  sceneEl.addEventListener("pointercancel", endDrag);
+    setTimeout(() => { dragMoved = false; }, 30);
+  });
 
   document.querySelectorAll(".chip-btn").forEach((btn) => {
     btn.onclick = () => {
@@ -406,7 +649,7 @@ function stopAutoPlay() {
   }
 }
 
-function updateStepUI() {
+function updateStepUI(skipRender = false) {
   const total = solutionMoves.length;
   document.getElementById("step-counter").textContent = `الخطوة ${currentStep} / ${total}`;
   document.getElementById("btn-prev").disabled = total === 0 || currentStep === 0;
@@ -416,16 +659,16 @@ function updateStepUI() {
   if (total === 0) {
     document.getElementById("current-move").textContent = "جاهز";
     document.getElementById("move-desc").textContent = "اضغط «خلط عشوائي» أو لوّن مكعبك ثم اضغط «احسب الحل».";
-    renderCube3D(cube);
+    if (!skipRender) renderCube3D(cube);
   } else if (currentStep === 0) {
     document.getElementById("current-move").textContent = "البداية";
-    document.getElementById("move-desc").textContent = "اضغط «التالي» لبدء تنفيذ خطوات الحل.";
-    renderCube3D(historyStates[0]);
+    document.getElementById("move-desc").textContent = "اضغط «تشغيل تلقائي» أو «التالي» لبدء تحريك المكعب وحلّه.";
+    if (!skipRender) renderCube3D(historyStates[0]);
   } else {
     const mv = solutionMoves[currentStep - 1];
     document.getElementById("current-move").textContent = mv;
     document.getElementById("move-desc").textContent = MOVE_NAMES_AR[mv] || mv;
-    renderCube3D(historyStates[currentStep]);
+    if (!skipRender) renderCube3D(historyStates[currentStep]);
   }
 
   document.querySelectorAll(".move-chip").forEach((chip, i) => {
@@ -443,17 +686,19 @@ function clearSolution() {
 }
 
 document.getElementById("btn-reset").onclick = () => {
+  if (isAnimating) return;
   cube = createSolvedCube();
   clearSolution();
   setStatus("تمت إعادة المكعب إلى الوضع المحلول.", "ok");
 };
 
 document.getElementById("btn-scramble").onclick = () => {
+  if (isAnimating) return;
   cube = createSolvedCube();
   clearSolution();
   const seq = [];
   let lastFace = "";
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 20; i++) {
     let pick;
     do {
       pick = ALL_MOVES[Math.floor(Math.random() * ALL_MOVES.length)];
@@ -463,11 +708,13 @@ document.getElementById("btn-scramble").onclick = () => {
   }
   applySequence(cube, seq.join(" "));
   renderCube3D(cube);
-  setStatus(`تم خلط المكعب (${seq.length} حركات). اضغط «احسب الحل» الآن.`, "ok");
+  setStatus("تم خلط المكعب عشوائياً. اضغط «احسب الحل» الآن.", "ok");
 };
 
 document.getElementById("btn-solve").onclick = () => {
+  if (isAnimating) return;
   stopAutoPlay();
+
   const validationError = validateCubeDetailed(cube);
   if (validationError) {
     setStatus(validationError, "error");
@@ -479,56 +726,69 @@ document.getElementById("btn-solve").onclick = () => {
     return;
   }
 
-  setStatus("جاري حساب خطوات الحل...", "");
-  setTimeout(() => {
-    const moves = findSolutionDirected(cube);
-    if (!moves) {
-      setStatus("الحالة معقدة جداً أو غير قابلة للحل؛ جرّب خلطاً أقل أو راجع الألوان.", "error");
-      return;
-    }
+  const result = solveCubeGuaranteed(cube);
+  if (result.error) {
+    setStatus(result.error, "error");
+    return;
+  }
 
-    solutionMoves = moves;
-    historyStates = [cloneCube(cube)];
-    const temp = cloneCube(cube);
-    for (const mv of moves) {
-      applyMove(temp, mv);
-      historyStates.push(cloneCube(temp));
-    }
-    currentStep = 0;
+  const moves = result.moves;
+  solutionMoves = moves;
+  historyStates = [cloneCube(cube)];
+  const temp = cloneCube(cube);
+  for (const mv of moves) {
+    applyMove(temp, mv);
+    historyStates.push(cloneCube(temp));
+  }
+  currentStep = 0;
 
-    const listEl = document.getElementById("moves-list");
-    listEl.innerHTML = "";
-    moves.forEach((mv, idx) => {
-      const chip = document.createElement("span");
-      chip.className = "move-chip";
-      chip.textContent = mv;
-      chip.onclick = () => {
-        stopAutoPlay();
-        currentStep = idx + 1;
-        updateStepUI();
-      };
-      listEl.appendChild(chip);
-    });
+  const listEl = document.getElementById("moves-list");
+  listEl.innerHTML = "";
+  moves.forEach((mv, idx) => {
+    const chip = document.createElement("span");
+    chip.className = "move-chip";
+    chip.textContent = mv;
+    chip.onclick = () => {
+      if (isAnimating) return;
+      stopAutoPlay();
+      currentStep = idx + 1;
+      updateStepUI();
+    };
+    listEl.appendChild(chip);
+  });
 
-    setStatus(`تم إيجاد الحل في ${moves.length} خطوة!`, "ok");
-    updateStepUI();
-  }, 30);
+  setStatus(`تم إيجاد الحل في ${moves.length} خطوة! اضغط «تشغيل تلقائي».`, "ok");
+  updateStepUI();
 };
+
+function stepForward(onDone) {
+  if (isAnimating || currentStep >= solutionMoves.length) return;
+  const fromState = historyStates[currentStep];
+  const mv = solutionMoves[currentStep];
+  const toState = historyStates[currentStep + 1];
+  currentStep++;
+  updateStepUI(true);
+  animateLayerMove(fromState, mv, toState, onDone);
+}
+
+function stepBackward() {
+  if (isAnimating || currentStep <= 0) return;
+  const fromState = historyStates[currentStep];
+  const mv = INVERSE_MOVE[solutionMoves[currentStep - 1]];
+  const toState = historyStates[currentStep - 1];
+  currentStep--;
+  updateStepUI(true);
+  animateLayerMove(fromState, mv, toState);
+}
 
 document.getElementById("btn-prev").onclick = () => {
   stopAutoPlay();
-  if (currentStep > 0) {
-    currentStep--;
-    updateStepUI();
-  }
+  stepBackward();
 };
 
 document.getElementById("btn-next").onclick = () => {
   stopAutoPlay();
-  if (currentStep < solutionMoves.length) {
-    currentStep++;
-    updateStepUI();
-  }
+  stepForward();
 };
 
 document.getElementById("btn-play").onclick = () => {
@@ -536,18 +796,27 @@ document.getElementById("btn-play").onclick = () => {
     stopAutoPlay();
     return;
   }
-  if (currentStep >= solutionMoves.length) currentStep = 0;
+  if (currentStep >= solutionMoves.length) {
+    currentStep = 0;
+    updateStepUI();
+  }
   document.getElementById("btn-play").textContent = "إيقاف مؤقت";
-  playTimer = setInterval(() => {
+
+  const playNext = () => {
     if (currentStep < solutionMoves.length) {
-      currentStep++;
-      updateStepUI();
+      stepForward(() => {
+        if (playTimer) {
+          playTimer = setTimeout(playNext, 260);
+        }
+      });
     } else {
       stopAutoPlay();
     }
-  }, 900);
+  };
+  playTimer = setTimeout(playNext, 100);
 };
 
+// تشغيل مبدئي
 initPalette();
 renderCube3D(cube);
 init3DControls();
